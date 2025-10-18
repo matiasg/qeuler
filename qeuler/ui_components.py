@@ -8,17 +8,40 @@ from .settings import settings
 
 
 def rotation_input_panel(engine: RotationEngine) -> str:
-    """Create input panel for all rotation formats."""
+    """Create input panel with format selection."""
     st.markdown("### 📝 Input Rotation")
 
-    # Get current values
+    # Format selector
+    format_options = {
+        "quaternion": "Quaternion [w, x, y, z]",
+        "euler_xyz": "Euler Angles XYZ",
+        "mrp": "Modified Rodrigues Parameters",
+        "so3_matrix": "SO(3) Rotation Matrix"
+    }
+
+    # Get or set the current input format in session state
+    if "input_format" not in st.session_state:
+        st.session_state.input_format = "quaternion"
+
+    selected_format = st.selectbox(
+        "Choose input format:",
+        options=list(format_options.keys()),
+        format_func=lambda x: format_options[x],
+        key="input_format_selector"
+    )
+
+    # Update session state when format changes
+    if selected_format != st.session_state.input_format:
+        st.session_state.input_format = selected_format
+
+    # Get current values from engine
     current = engine.get_all_representations()
 
-    # Create columns for different input formats
-    col1, col2 = st.columns(2)
+    # Show input fields for selected format only
+    changed = False
 
-    with col1:
-        st.markdown("**Quaternion [w, x, y, z]**")
+    if selected_format == "quaternion":
+        st.markdown("**Enter Quaternion [w, x, y, z]**")
         q_cols = st.columns(4)
         with q_cols[0]:
             w = st.number_input("w", value=float(current["quaternion"][0]),
@@ -33,17 +56,22 @@ def rotation_input_panel(engine: RotationEngine) -> str:
             z = st.number_input("z", value=float(current["quaternion"][3]),
                                step=0.01, format="%.4f", key="q_z")
 
-        quat_input = np.array([w, x, y, z])
+        # Check if values changed
+        new_quat = np.array([w, x, y, z])
+        if not np.allclose(new_quat, current["quaternion"], atol=1e-6):
+            engine.set_from_quaternion(new_quat)
+            changed = True
 
         # Show validation
         if settings.show_validation_warnings:
-            is_valid, msg = engine.validate_quaternion(quat_input)
+            is_valid, msg = engine.validate_quaternion(new_quat)
             if is_valid and "Auto-normalized" in msg:
                 st.info(msg)
             elif not is_valid:
                 st.error(msg)
 
-        st.markdown("**Euler Angles XYZ**")
+    elif selected_format == "euler_xyz":
+        st.markdown("**Enter Euler Angles XYZ**")
         euler_display, unit = engine.format_euler_display(current["euler_xyz"])
         e_cols = st.columns(3)
         with e_cols[0]:
@@ -66,8 +94,21 @@ def rotation_input_panel(engine: RotationEngine) -> str:
         if settings.euler_degrees:
             euler_input = np.radians(euler_input)
 
-    with col2:
-        st.markdown("**Modified Rodrigues Parameters**")
+        # Check if values changed
+        if not np.allclose(euler_input, current["euler_xyz"], atol=1e-6):
+            engine.set_from_euler_xyz(euler_input)
+            changed = True
+
+        # Show validation
+        if settings.show_validation_warnings:
+            is_valid, msg = engine.validate_euler(euler_input)
+            if "⚠️" in msg:
+                st.warning(msg)
+            elif not is_valid:
+                st.error(msg)
+
+    elif selected_format == "mrp":
+        st.markdown("**Enter Modified Rodrigues Parameters**")
         mrp_cols = st.columns(3)
         with mrp_cols[0]:
             mrp_x = st.number_input("x", value=float(current["mrp"][0]),
@@ -79,38 +120,55 @@ def rotation_input_panel(engine: RotationEngine) -> str:
             mrp_z = st.number_input("z", value=float(current["mrp"][2]),
                                     step=0.01, format="%.4f", key="m_z")
 
-        mrp_input = np.array([mrp_x, mrp_y, mrp_z])
+        new_mrp = np.array([mrp_x, mrp_y, mrp_z])
+
+        # Check if values changed
+        if not np.allclose(new_mrp, current["mrp"], atol=1e-6):
+            engine.set_from_mrp(new_mrp)
+            changed = True
 
         # Show MRP validation
         if settings.show_validation_warnings:
-            is_valid, msg = engine.validate_mrp(mrp_input)
+            is_valid, msg = engine.validate_mrp(new_mrp)
             if "⚠️" in msg:
                 st.warning(msg)
             elif not is_valid:
                 st.error(msg)
 
-        st.markdown("**SO(3) Matrix**")
+    elif selected_format == "so3_matrix":
+        st.markdown("**Enter SO(3) Rotation Matrix**")
         matrix_input = st.text_area(
-            "3×3 rotation matrix (space-separated):",
+            "Enter 3×3 rotation matrix (space-separated, one row per line):",
             value=engine.format_matrix(current["so3_matrix"]),
-            height=100,
+            height=120,
             key="matrix_input"
         )
 
-    # Determine which format was changed (simplified - use last changed)
-    if st.session_state.get("last_format_changed") == "quaternion":
-        engine.set_from_quaternion(quat_input)
-        return "quaternion"
-    elif st.session_state.get("last_format_changed") == "euler":
-        engine.set_from_euler_xyz(euler_input)
-        return "euler_xyz"
-    elif st.session_state.get("last_format_changed") == "mrp":
-        engine.set_from_mrp(mrp_input)
-        return "mrp"
-    else:
-        # Default to quaternion
-        engine.set_from_quaternion(quat_input)
-        return "quaternion"
+        try:
+            # Parse matrix input
+            lines = matrix_input.strip().split('\n')
+            if len(lines) == 3:
+                new_matrix = np.array([
+                    [float(x) for x in line.split()] for line in lines
+                ])
+
+                if new_matrix.shape == (3, 3):
+                    # Check if values changed
+                    if not np.allclose(new_matrix, current["so3_matrix"], atol=1e-6):
+                        engine.set_from_so3_matrix(new_matrix)
+                        changed = True
+                else:
+                    st.error("Matrix must be 3×3")
+            else:
+                st.error("Matrix must have exactly 3 rows")
+        except (ValueError, IndexError):
+            st.error("Invalid matrix format. Use space-separated numbers.")
+
+    # Trigger rerun if values changed
+    if changed:
+        st.rerun()
+
+    return selected_format
 
 
 def display_all_formats(engine: RotationEngine, active_format: str):

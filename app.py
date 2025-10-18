@@ -32,15 +32,6 @@ def setup_session_state():
     if 'rotation_stack' not in st.session_state:
         st.session_state.rotation_stack = RotationStack()
 
-    if 'last_format_changed' not in st.session_state:
-        st.session_state.last_format_changed = "quaternion"
-
-
-def handle_format_change():
-    """Track which format was last changed."""
-    # This is a simplified approach - in a real app you might want more sophisticated change detection
-    pass
-
 
 def main():
     """Main application."""
@@ -55,14 +46,13 @@ def main():
     st.title("🔄 Rotation Comparison")
     st.markdown("Compare and combine different rotation representations")
 
-    # Main layout - all formats visible
-    # Input section
-    rotation_input_panel(engine)
+    # Input section - returns the selected format
+    active_format = rotation_input_panel(engine)
 
     st.markdown("---")
 
     # Display all formats
-    display_all_formats(engine, st.session_state.last_format_changed)
+    display_all_formats(engine, active_format)
 
     st.markdown("---")
 
