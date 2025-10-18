@@ -331,13 +331,20 @@ def rotation_stack_panel(stack: RotationStack, current_engine: RotationEngine) -
 
         # Display stack in reverse order (0th = last added)
         rotations = stack.rotations[::-1]  # Reverse the list
+        precision = settings.matrix_precision
 
         for i, rotation in enumerate(rotations):
             status = "✅" if rotation.is_valid() else "❌"
             if i == 0:
-                st.markdown(f"**{status} {i}: {rotation._source_format} (latest)**")
+                st.markdown(f"**{status} {i}:** (latest)")
             else:
-                st.write(f"{status} {i}: {rotation._source_format}")
+                st.write(f"{status} {i}:")
+
+            # Show quaternion for each rotation
+            q = rotation.get_quaternion()
+            float_fmt = f"{{:.{precision}f}}"
+            quat_str = f"[{float_fmt.format(q[0])}, {float_fmt.format(q[1])}, {float_fmt.format(q[2])}, {float_fmt.format(q[3])}]"
+            st.write(f"  Quaternion: {quat_str}")
 
         # Operation buttons
         col1, col2, col3, col4 = st.columns(4)
@@ -347,29 +354,36 @@ def rotation_stack_panel(stack: RotationStack, current_engine: RotationEngine) -
         with col1:
             if st.button("× Multiply", type="primary", disabled=stack.size() < 2):
                 if stack.size() >= 2:
-                    # Multiply 0th and 1st (last two added)
+                    # Get 0th and 1st rotations (last two added)
                     rot0 = stack.rotations[-1]  # Last (0th in display)
                     rot1 = stack.rotations[-2]  # Second to last (1st in display)
+
+                    # Create result by multiplying rot0 * rot1
                     result = rot0.multiply(rot1)
 
                     # Replace last two with result
-                    stack.rotations.pop()  # Remove last
-                    stack.rotations.pop()  # Remove second to last
-                    stack.rotations.append(result)  # Add result
+                    stack.rotations.pop()  # Remove last (rot0)
+                    stack.rotations.pop()  # Remove second to last (rot1)
+                    stack.rotations.append(result)  # Add result as new last
 
-                    st.success("Multiplied last two rotations!")
+                    st.success("Multiplied 0th × 1st rotations!")
                     button_clicked = True
 
         with col2:
             if st.button("↻ Invert Last", disabled=stack.size() < 1):
-                if stack.invert_last():
-                    st.success("Inverted last rotation!")
+                # Invert the 0th rotation (last added) manually to avoid in-place modification
+                if stack.size() >= 1:
+                    last_rotation = stack.rotations[-1]
+                    inverted_rotation = last_rotation.inverse()
+                    stack.rotations[-1] = inverted_rotation
+
+                    st.success("Inverted 0th rotation!")
                     button_clicked = True
 
         with col3:
             if st.button("↑ Remove Last", disabled=stack.size() < 1):
                 if stack.pop():
-                    st.success("Removed last rotation!")
+                    st.success("Removed 0th rotation!")
                     button_clicked = True
 
         with col4:
@@ -401,7 +415,7 @@ def settings_panel():
 
         with col1:
             new_precision = st.number_input(
-                "Matrix precision (decimal places)",
+                "Precision (decimal places)",
                 min_value=0,
                 max_value=10,
                 value=settings.matrix_precision,
