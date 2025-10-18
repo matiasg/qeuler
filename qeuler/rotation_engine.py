@@ -91,6 +91,16 @@ class RotationEngine:
         result._source_values = None
         return result
 
+    def copy(self) -> 'RotationEngine':
+        """Create a deep copy of this rotation engine."""
+        result = RotationEngine()
+        if self._rotation is not None:
+            # Create a new scipy rotation object with the same parameters
+            result._rotation = Rotation.from_quat(self._rotation.as_quat())
+        result._source_format = self._source_format
+        result._source_values = self._source_values.copy() if self._source_values is not None else None
+        return result
+
     def inverse(self) -> 'RotationEngine':
         """Get the inverse of this rotation."""
         if self._rotation is None:

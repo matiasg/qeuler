@@ -37,14 +37,10 @@ def rotation_input_panel(engine: RotationEngine) -> str:
         st.markdown("<br>", unsafe_allow_html=True)  # Add spacing to align button
         if st.button("➕ Add to Stack", type="primary", use_container_width=True):
             if engine.is_valid():
-                # Create a copy of the current engine
-                from .rotation_engine import RotationStack
+                # Create a proper copy of the current engine
                 if 'rotation_stack' in st.session_state:
                     stack = st.session_state.rotation_stack
-                    new_rotation = RotationEngine()
-                    new_rotation._rotation = engine._rotation
-                    new_rotation._source_format = engine._source_format
-                    new_rotation._source_values = engine._source_values
+                    new_rotation = engine.copy()  # Use the copy method
 
                     stack.push(new_rotation)
                     st.success(f"Added! Stack size: {stack.size()}")
