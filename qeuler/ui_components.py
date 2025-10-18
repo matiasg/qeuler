@@ -377,6 +377,11 @@ def rotation_stack_panel(stack: RotationStack, current_engine: RotationEngine) -
                     stack.rotations.pop()  # Remove second to last (rot1)
                     stack.rotations.append(result)  # Add result as new last
 
+                    # Update current engine to show the result
+                    current_engine._rotation = result._rotation
+                    current_engine._source_format = result._source_format
+                    current_engine._source_values = result._source_values
+
                     st.success("Multiplied 0th × 1st rotations!")
                     button_clicked = True
 
@@ -388,27 +393,36 @@ def rotation_stack_panel(stack: RotationStack, current_engine: RotationEngine) -
                     inverted_rotation = last_rotation.inverse()
                     stack.rotations[-1] = inverted_rotation
 
+                    # Update current engine to show the inverted rotation
+                    current_engine._rotation = inverted_rotation._rotation
+                    current_engine._source_format = inverted_rotation._source_format
+                    current_engine._source_values = inverted_rotation._source_values
+
                     st.success("Inverted 0th rotation!")
                     button_clicked = True
 
         with col3:
             if st.button("↑ Remove Last", disabled=stack.size() < 1):
                 if stack.pop():
+                    # Update current engine to show the new 0th rotation (if any)
+                    if stack.size() > 0:
+                        new_0th = stack.rotations[-1]
+                        current_engine._rotation = new_0th._rotation
+                        current_engine._source_format = new_0th._source_format
+                        current_engine._source_values = new_0th._source_values
                     st.success("Removed 0th rotation!")
                     button_clicked = True
 
         with col4:
             if st.button("🗑️ Clear All", disabled=stack.size() < 1):
                 stack.clear()
+                # Don't update current engine when clearing - let user keep their input
                 st.success("Cleared stack!")
                 button_clicked = True
 
-        # Update current engine to show 0th rotation
-        if stack.size() > 0:
-            zeroth_rotation = stack.rotations[-1]  # Last added is 0th in display
-            current_engine._rotation = zeroth_rotation._rotation
-            current_engine._source_format = zeroth_rotation._source_format
-            current_engine._source_values = zeroth_rotation._source_values
+        # NOTE: Don't automatically update current engine
+        # Current rotation should only change when user explicitly operates on stack
+        # The stack display will show 0th rotation, but current input remains unchanged
 
     else:
         st.info("Stack is empty. Add a rotation using the button above.")
