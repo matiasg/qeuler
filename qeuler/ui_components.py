@@ -40,7 +40,22 @@ def rotation_input_panel(engine: RotationEngine) -> str:
                 # Create a proper copy of the current engine
                 if 'rotation_stack' in st.session_state:
                     stack = st.session_state.rotation_stack
-                    new_rotation = engine.copy()  # Use the copy method
+
+                    # Create new rotation engine and set it from the current values
+                    # This ensures we don't have any reference sharing issues
+                    new_rotation = RotationEngine()
+                    representations = engine.get_all_representations()
+
+                    # Set from the same source format if available
+                    if engine._source_format == "quaternion" and engine._source_values is not None:
+                        new_rotation.set_from_quaternion(engine._source_values.copy())
+                    elif engine._source_format == "euler_xyz" and engine._source_values is not None:
+                        new_rotation.set_from_euler_xyz(engine._source_values.copy())
+                    elif engine._source_format == "mrp" and engine._source_values is not None:
+                        new_rotation.set_from_mrp(engine._source_values.copy())
+                    else:
+                        # Fallback: set from current quaternion
+                        new_rotation.set_from_quaternion(representations["quaternion"].copy())
 
                     stack.push(new_rotation)
                     st.success(f"Added! Stack size: {stack.size()}")
