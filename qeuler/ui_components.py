@@ -124,45 +124,53 @@ def display_all_formats(engine: RotationEngine, active_format: str):
 
     # Quaternion
     with cols[0]:
-        container = st.success if active_format == "quaternion" else st.info
-        with container():
-            st.markdown("**Quaternion**")
-            q = representations["quaternion"]
-            st.write(f"w: {q[0]:.4f}")
-            st.write(f"x: {q[1]:.4f}")
-            st.write(f"y: {q[2]:.4f}")
-            st.write(f"z: {q[3]:.4f}")
-            st.write(f"‖q‖: {np.linalg.norm(q):.4f}")
+        if active_format == "quaternion":
+            st.success("🎯 Active")
+        else:
+            st.info("Quaternion")
+
+        q = representations["quaternion"]
+        st.write(f"w: {q[0]:.4f}")
+        st.write(f"x: {q[1]:.4f}")
+        st.write(f"y: {q[2]:.4f}")
+        st.write(f"z: {q[3]:.4f}")
+        st.write(f"‖q‖: {np.linalg.norm(q):.4f}")
 
     # Euler Angles
     with cols[1]:
-        container = st.success if active_format == "euler_xyz" else st.info
-        with container():
-            st.markdown("**Euler XYZ**")
-            euler = representations["euler_xyz"]
-            euler_display, unit = engine.format_euler_display(euler)
-            st.write(f"Roll: {euler_display[0]:.2f}{unit}")
-            st.write(f"Pitch: {euler_display[1]:.2f}{unit}")
-            st.write(f"Yaw: {euler_display[2]:.2f}{unit}")
+        if active_format == "euler_xyz":
+            st.success("🎯 Active")
+        else:
+            st.info("Euler XYZ")
+
+        euler = representations["euler_xyz"]
+        euler_display, unit = engine.format_euler_display(euler)
+        st.write(f"Roll: {euler_display[0]:.2f}{unit}")
+        st.write(f"Pitch: {euler_display[1]:.2f}{unit}")
+        st.write(f"Yaw: {euler_display[2]:.2f}{unit}")
 
     # MRP
     with cols[2]:
-        container = st.success if active_format == "mrp" else st.info
-        with container():
-            st.markdown("**MRP**")
-            mrp = representations["mrp"]
-            st.write(f"x: {mrp[0]:.4f}")
-            st.write(f"y: {mrp[1]:.4f}")
-            st.write(f"z: {mrp[2]:.4f}")
-            sigma_squared = np.dot(mrp, mrp)
-            st.write(f"σ²: {sigma_squared:.4f}")
+        if active_format == "mrp":
+            st.success("🎯 Active")
+        else:
+            st.info("MRP")
+
+        mrp = representations["mrp"]
+        st.write(f"x: {mrp[0]:.4f}")
+        st.write(f"y: {mrp[1]:.4f}")
+        st.write(f"z: {mrp[2]:.4f}")
+        sigma_squared = np.dot(mrp, mrp)
+        st.write(f"σ²: {sigma_squared:.4f}")
 
     # SO(3) Matrix
     with cols[3]:
-        container = st.success if active_format == "so3_matrix" else st.info
-        with container():
-            st.markdown("**SO(3) Matrix**")
-            st.code(engine.format_matrix(representations["so3_matrix"]), language=None)
+        if active_format == "so3_matrix":
+            st.success("🎯 Active")
+        else:
+            st.info("SO(3) Matrix")
+
+        st.code(engine.format_matrix(representations["so3_matrix"]), language=None)
 
 
 def rotation_stack_panel(stack: RotationStack) -> Tuple[bool, bool]:
