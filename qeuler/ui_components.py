@@ -11,7 +11,9 @@ def rotation_input_panel(engine: RotationEngine) -> str:
     """Create input panel with format selection."""
     st.markdown("### 📝 Input Rotation")
 
-    # Format selector
+    # Format selector and add button
+    col1, col2 = st.columns([3, 1])
+
     format_options = {
         "quaternion": "Quaternion [w, x, y, z]",
         "euler_xyz": "Euler Angles XYZ",
@@ -23,12 +25,32 @@ def rotation_input_panel(engine: RotationEngine) -> str:
     if "input_format" not in st.session_state:
         st.session_state.input_format = "quaternion"
 
-    selected_format = st.selectbox(
-        "Choose input format:",
-        options=list(format_options.keys()),
-        format_func=lambda x: format_options[x],
-        key="input_format_selector"
-    )
+    with col1:
+        selected_format = st.selectbox(
+            "Choose input format:",
+            options=list(format_options.keys()),
+            format_func=lambda x: format_options[x],
+            key="input_format_selector"
+        )
+
+    with col2:
+        st.markdown("<br>", unsafe_allow_html=True)  # Add spacing to align button
+        if st.button("➕ Add to Stack", type="primary", use_container_width=True):
+            if engine.is_valid():
+                # Create a copy of the current engine
+                from .rotation_engine import RotationStack
+                if 'rotation_stack' in st.session_state:
+                    stack = st.session_state.rotation_stack
+                    new_rotation = RotationEngine()
+                    new_rotation._rotation = engine._rotation
+                    new_rotation._source_format = engine._source_format
+                    new_rotation._source_values = engine._source_values
+
+                    stack.push(new_rotation)
+                    st.success(f"Added! Stack size: {stack.size()}")
+                    st.rerun()
+            else:
+                st.error("Current rotation is not valid")
 
     # Update session state when format changes
     if selected_format != st.session_state.input_format:
@@ -244,6 +266,11 @@ def display_all_formats(engine: RotationEngine, active_format: str):
     # Create columns for each format
     cols = st.columns(4)
 
+    # Get precision from settings
+    precision = settings.matrix_precision
+    float_fmt = f"{{:.{precision}f}}"
+    int_fmt = f"{{:.{precision}f}}"
+
     # Quaternion
     with cols[0]:
         if active_format == "quaternion":
@@ -252,11 +279,11 @@ def display_all_formats(engine: RotationEngine, active_format: str):
             st.info("Quaternion")
 
         q = representations["quaternion"]
-        st.write(f"w: {q[0]:.4f}")
-        st.write(f"x: {q[1]:.4f}")
-        st.write(f"y: {q[2]:.4f}")
-        st.write(f"z: {q[3]:.4f}")
-        st.write(f"‖q‖: {np.linalg.norm(q):.4f}")
+        st.write(f"w: {float_fmt.format(q[0])}")
+        st.write(f"x: {float_fmt.format(q[1])}")
+        st.write(f"y: {float_fmt.format(q[2])}")
+        st.write(f"z: {float_fmt.format(q[3])}")
+        st.write(f"‖q‖: {float_fmt.format(np.linalg.norm(q))}")
 
     # Euler Angles
     with cols[1]:
@@ -267,9 +294,9 @@ def display_all_formats(engine: RotationEngine, active_format: str):
 
         euler = representations["euler_xyz"]
         euler_display, unit = engine.format_euler_display(euler)
-        st.write(f"Roll: {euler_display[0]:.2f}{unit}")
-        st.write(f"Pitch: {euler_display[1]:.2f}{unit}")
-        st.write(f"Yaw: {euler_display[2]:.2f}{unit}")
+        st.write(f"Roll: {float_fmt.format(euler_display[0])}{unit}")
+        st.write(f"Pitch: {float_fmt.format(euler_display[1])}{unit}")
+        st.write(f"Yaw: {float_fmt.format(euler_display[2])}{unit}")
 
     # MRP
     with cols[2]:
@@ -279,11 +306,11 @@ def display_all_formats(engine: RotationEngine, active_format: str):
             st.info("MRP")
 
         mrp = representations["mrp"]
-        st.write(f"x: {mrp[0]:.4f}")
-        st.write(f"y: {mrp[1]:.4f}")
-        st.write(f"z: {mrp[2]:.4f}")
+        st.write(f"x: {float_fmt.format(mrp[0])}")
+        st.write(f"y: {float_fmt.format(mrp[1])}")
+        st.write(f"z: {float_fmt.format(mrp[2])}")
         sigma_squared = np.dot(mrp, mrp)
-        st.write(f"σ²: {sigma_squared:.4f}")
+        st.write(f"σ²: {int_fmt.format(sigma_squared)}")
 
     # SO(3) Matrix
     with cols[3]:
@@ -295,107 +322,76 @@ def display_all_formats(engine: RotationEngine, active_format: str):
         st.code(engine.format_matrix(representations["so3_matrix"]), language=None)
 
 
-def rotation_stack_panel(stack: RotationStack) -> Tuple[bool, bool]:
+def rotation_stack_panel(stack: RotationStack, current_engine: RotationEngine) -> bool:
     """Create rotation stack panel with multiply/invert controls."""
     st.markdown("### ⚙️ Rotation Stack")
 
-    # Stack info
-    stack_info = stack.get_stack_info()
+    if stack.size() > 0:
+        st.write(f"Stack contains {stack.size()} rotation(s):")
 
-    if stack_info:
-        st.write(f"Stack contains {len(stack_info)} rotation(s):")
+        # Display stack in reverse order (0th = last added)
+        rotations = stack.rotations[::-1]  # Reverse the list
 
-        # Display stack contents
-        for info in stack_info:
-            status = "✅" if info["valid"] else "❌"
-            st.write(f"{status} {info['index']}: {info['format']}")
+        for i, rotation in enumerate(rotations):
+            status = "✅" if rotation.is_valid() else "❌"
+            if i == 0:
+                st.markdown(f"**{status} {i}: {rotation._source_format} (latest)**")
+            else:
+                st.write(f"{status} {i}: {rotation._source_format}")
 
         # Operation buttons
         col1, col2, col3, col4 = st.columns(4)
 
+        button_clicked = False
+
         with col1:
-            multiply_clicked = st.button("× Multiply All", type="primary")
+            if st.button("× Multiply", type="primary", disabled=stack.size() < 2):
+                if stack.size() >= 2:
+                    # Multiply 0th and 1st (last two added)
+                    rot0 = stack.rotations[-1]  # Last (0th in display)
+                    rot1 = stack.rotations[-2]  # Second to last (1st in display)
+                    result = rot0.multiply(rot1)
+
+                    # Replace last two with result
+                    stack.rotations.pop()  # Remove last
+                    stack.rotations.pop()  # Remove second to last
+                    stack.rotations.append(result)  # Add result
+
+                    st.success("Multiplied last two rotations!")
+                    button_clicked = True
 
         with col2:
-            invert_clicked = st.button("↻ Invert Last")
+            if st.button("↻ Invert Last", disabled=stack.size() < 1):
+                if stack.invert_last():
+                    st.success("Inverted last rotation!")
+                    button_clicked = True
 
         with col3:
-            pop_clicked = st.button("↑ Remove Last")
+            if st.button("↑ Remove Last", disabled=stack.size() < 1):
+                if stack.pop():
+                    st.success("Removed last rotation!")
+                    button_clicked = True
 
         with col4:
-            clear_clicked = st.button("🗑️ Clear All")
+            if st.button("🗑️ Clear All", disabled=stack.size() < 1):
+                stack.clear()
+                st.success("Cleared stack!")
+                button_clicked = True
 
-        # Handle button clicks
-        if multiply_clicked:
-            result = stack.multiply_all()
-            if result:
-                st.session_state["result_rotation"] = result
-                st.success("Multiplied all rotations!")
-            else:
-                st.error("No rotations to multiply")
-
-        if invert_clicked:
-            if stack.invert_last():
-                st.success("Inverted last rotation!")
-            else:
-                st.error("No rotation to invert")
-
-        if pop_clicked:
-            if stack.pop():
-                st.success("Removed last rotation!")
-            else:
-                st.error("Stack is empty")
-
-        if clear_clicked:
-            stack.clear()
-            st.success("Cleared stack!")
+        # Update current engine to show 0th rotation
+        if stack.size() > 0:
+            zeroth_rotation = stack.rotations[-1]  # Last added is 0th in display
+            current_engine._rotation = zeroth_rotation._rotation
+            current_engine._source_format = zeroth_rotation._source_format
+            current_engine._source_values = zeroth_rotation._source_values
 
     else:
-        st.info("Stack is empty. Add a rotation below.")
-        multiply_clicked = False
-        invert_clicked = False
+        st.info("Stack is empty. Add a rotation using the button above.")
+        button_clicked = False
 
-    return multiply_clicked, invert_clicked
+    return button_clicked
 
 
-def add_to_stack_panel(stack: RotationStack, engine: RotationEngine):
-    """Create panel to add current rotation to stack."""
-    st.markdown("### ➕ Add to Stack")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        if st.button("Add Current Rotation", type="secondary"):
-            if engine.is_valid():
-                # Create a copy of the current engine
-                new_rotation = RotationEngine()
-                new_rotation._rotation = engine._rotation
-                new_rotation._source_format = engine._source_format
-                new_rotation._source_values = engine._source_values
-
-                stack.push(new_rotation)
-                st.success(f"Added to stack! (Size: {stack.size()})")
-                st.rerun()
-            else:
-                st.error("Current rotation is not valid")
-
-    with col2:
-        # Show result if available
-        if "result_rotation" in st.session_state:
-            st.markdown("**Last Operation Result:**")
-            result = st.session_state["result_rotation"]
-            if result.is_valid():
-                representations = result.get_all_representations()
-
-                # Show a compact version of the result
-                q = representations["quaternion"]
-                euler = representations["euler_xyz"]
-                euler_display, unit = result.format_euler_display(euler)
-
-                st.write(f"Q: [{q[0]:.3f}, {q[1]:.3f}, {q[2]:.3f}, {q[3]:.3f}]")
-                st.write(f"E: [{euler_display[0]:.1f}{unit}, {euler_display[1]:.1f}{unit}, {euler_display[2]:.1f}{unit}]")
-            else:
-                st.error("Invalid result")
 
 
 def settings_panel():

@@ -7,7 +7,6 @@ from qeuler.ui_components import (
     rotation_input_panel,
     display_all_formats,
     rotation_stack_panel,
-    add_to_stack_panel,
     settings_panel,
     preset_buttons
 )
@@ -57,18 +56,16 @@ def main():
     st.markdown("---")
 
     # Stack operations
-    multiply_clicked, invert_clicked = rotation_stack_panel(stack)
+    button_clicked = rotation_stack_panel(stack, engine)
 
     st.markdown("---")
 
-    # Add to stack and presets
-    col1, col2 = st.columns([2, 1])
+    # Presets
+    preset_buttons(engine)
 
-    with col1:
-        add_to_stack_panel(stack, engine)
-
-    with col2:
-        preset_buttons(engine)
+    # Trigger rerun if stack operations occurred
+    if button_clicked:
+        st.rerun()
 
     # Settings
     settings_panel()
